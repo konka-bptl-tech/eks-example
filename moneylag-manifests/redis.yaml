@@ -1,0 +1,81 @@
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: moneylag-redis
+spec:
+  serviceName: moneylag-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      app: moneylag-redis
+  template:
+    metadata:
+      labels:
+        app: moneylag-redis
+    spec:
+      securityContext:
+        fsGroup: 1001
+      containers:
+        - name: redis
+          image: 384570460482.dkr.ecr.ap-south-1.amazonaws.com/redis:alpine3.22
+          ports:
+            - containerPort: 6379
+              name: redis
+          securityContext:
+            runAsUser: 1001
+            runAsGroup: 1001
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command:
+                - redis-cli
+                - ping
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+  volumeClaimTemplates:
+    - metadata:
+        name: redis-data
+      spec:
+        storageClassName: ebs-gp2
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi        
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: moneylag-redis
+  labels:
+    app: moneylag-redis
+spec:
+  clusterIP: None
+  ports:
+    - port: 6379
+      targetPort: 6379
+      name: redis
+  selector:
+    app: moneylag-redis
